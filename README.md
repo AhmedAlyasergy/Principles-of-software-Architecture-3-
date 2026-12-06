@@ -10,7 +10,7 @@ The architecture is a layered style with closed layers (Presentation → Busines
 
 | Component (C4 L3) | Owner | Java packages / files | UI | REST base path |
 |---|---|---|---|---|
-| Core platform (entry point, Firebase access, auth & session, domain models) | Nour Maatouk | `com.nexus.MainApp`, `com.nexus.models`, `services.FirebaseService`, `services.DatabaseSeeder`, `services.AuthController`, `services.SessionManager` | `login.html`, `index.html`, `style.css` | `/api/auth` |
+| Core platform (entry point, Firebase access, auth & session, domain models) | All | `com.nexus.MainApp`, `com.nexus.models`, `services.FirebaseService`, `services.DatabaseSeeder`, `services.AuthController`, `services.SessionManager` | `login.html`, `index.html`, `style.css` | `/api/auth` |
 | Inventory & Restock | Nour Maatouk | `services.Inventory*`, `Warehouse*`, `StockObserver`, `EmailAlertSystem`, `Manager{Subject,Observer}`, `GlobalManagerM00`, `RestockSystem`, `NotificationController` | `index.html` | `/api/inventory`, `/api/notifications`, `/api/request-restock`, `/api/contact-supplier` |
 | Pricing & Promotions | Ahmed Alyasergy | `pricing.controller.PricingController`, `pricing.manager.PricingManager`, `pricing.strategies`, `pricing.decorators`, `pricing.singleton` | `pricing.html` | `/api/pricing` |
 | Order Management | Reem Hussien | `pricing.controller.OrderManagementController`, `pricing.manager.{OrderController, OrderFactory, CancelOrderCommand}`, `pricing.models`, `orders` (legacy) | `order.html`, `checkout.html` | `/api/orders` |
