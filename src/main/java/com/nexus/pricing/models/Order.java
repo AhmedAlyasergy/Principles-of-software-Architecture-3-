@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import com.nexus.models.Product;
 import com.nexus.pricing.strategies.PricingStrategy;
 import com.nexus.pricing.singleton.GlobalConfigManager;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 public class Order {
     private int orderId;
@@ -104,8 +105,21 @@ public class Order {
         this.pricingStrategy = pricingStrategy;
     }
 
+    // Hidden from JSON: strategy classes have no fields, so Jackson cannot
+    // serialize them (this caused HTTP 500 on /api/orders/create and /all).
+    @JsonIgnore
     public PricingStrategy getPricingStrategy() {
         return pricingStrategy;
+    }
+
+    // Readable strategy name shown in JSON instead of the raw object.
+    public String getPricingStrategyName() {
+        return pricingStrategy == null ? "None" : pricingStrategy.getClass().getSimpleName();
+    }
+
+    // Final price (type discount + strategy + tax) shown before checkout.
+    public double getEstimatedTotal() {
+        return calculateTotal();
     }
 
     public double checkout() {

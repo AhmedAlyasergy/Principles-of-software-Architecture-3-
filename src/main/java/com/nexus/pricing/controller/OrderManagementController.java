@@ -1,6 +1,9 @@
 package com.nexus.pricing.controller;
 
 import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.nexus.pricing.models.Order;
 import com.nexus.pricing.models.OrderItem;
@@ -46,5 +49,16 @@ public class OrderManagementController {
     @PostMapping("/{id}/cancel")
     public void cancelOrder(@PathVariable int id) {
         orderController.cancelOrder(id);
+    }
+
+    // Consistent error responses (ADR-005) instead of a generic HTTP 500.
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handleNotFound(IllegalArgumentException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, String>> handleBadState(IllegalStateException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
     }
 }
