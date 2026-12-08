@@ -1,0 +1,28 @@
+# Run the whole Nexus system with one command:
+#   docker compose up --build
+# Then open http://localhost:8080/login.html
+#
+# Before the first run, put your Firebase key at ./serviceAccountKey.json
+# (it is git-ignored and never copied into the image).
+
+services:
+  nexus-api:
+    build: .
+    image: nexus-backend:latest
+    container_name: nexus-api
+    ports:
+      - "${NEXUS_PORT:-8080}:8080"
+    secrets:
+      - firebase_key
+    volumes:
+      # Restock audit log (CSV) survives restarts in a named volume.
+      # View it with: docker compose exec nexus-api cat restock_requests_audit.csv
+      - nexus-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  nexus-data:
+
+secrets:
+  firebase_key:
+    file: ./serviceAccountKey.json

@@ -1,0 +1,12 @@
+# Keep secrets and build output out of the Docker build context
+serviceAccountKey.json
+**/serviceAccountKey.json
+target/
+data/
+.git/
+.github/
+.vscode/
+.idea/
+*.log
+restock_requests_audit.csv
+docs/

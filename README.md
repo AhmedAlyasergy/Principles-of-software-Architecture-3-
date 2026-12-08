@@ -25,7 +25,9 @@ Singleton (`GlobalConfigManager`, `SessionManager`, `FirebaseService`) · Observ
 
 ```
 pom.xml              Maven build (Spring Boot 3.1.5, Java 17)
-run.sh / run.cmd     one-command start
+Dockerfile           container image (build + run stages)
+docker-compose.yml   single-command start: docker compose up --build
+run.sh / run.cmd     local start without Docker
 src/main/java/com/nexus/...
 src/main/resources/  CSV seed data + static web UI
 docs/components/     one page per component
@@ -33,13 +35,40 @@ docs/components/     one page per component
 
 ## Setup and run
 
-Requirements: Java 17+, Maven 3.9+, and a Firebase service account key.
+Every option needs a Firebase service account key. Put it at `./serviceAccountKey.json` (next to `pom.xml`). It is git-ignored and excluded from the Docker image, so **never commit it**.
 
-1. Put your Firebase key at `./serviceAccountKey.json`. It is git-ignored, so **never commit it**.
-2. Start the app: `./run.sh` (macOS/Linux) or `run.cmd` (Windows). Both run `mvn spring-boot:run`.
-3. Open http://localhost:8080/login.html
+### Option A: Docker (recommended, single command)
 
-On startup, the app seeds managers, inventory and suppliers from the CSV files in `src/main/resources`. Demo accounts are the manager rows in `managers.csv`.
+Requirements: Docker Desktop (or Docker Engine + Compose v2). No Java or Maven needed.
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:8080/login.html
+
+- Stop: `Ctrl+C`, then `docker compose down`
+- View the restock audit log: `docker compose exec nexus-api cat restock_requests_audit.csv`
+
+How it works: the `Dockerfile` builds the jar with Maven in a build stage and runs it on a Java 17 JRE image. `docker-compose.yml` mounts the Firebase key as a Docker secret at `/run/secrets/firebase_key` (passed to the app through `FIREBASE_SERVICE_ACCOUNT`) and keeps the audit log in the `nexus-data` volume.
+
+### Option B: local Java
+
+Requirements: Java 17+ and Maven 3.9+.
+
+1. Start the app: `./run.sh` (macOS/Linux) or `run.cmd` (Windows). Both run `mvn spring-boot:run`. In VS Code you can also run `MainApp.java` directly.
+2. Open http://localhost:8080/login.html
+
+### Demo accounts
+
+Login uses the manager ID only (no password). On startup the app seeds managers, inventory and suppliers into Firestore from the CSV files in `src/main/resources`.
+
+| Manager ID | Name | Section |
+|---|---|---|
+| `M00` | Global Manager | All |
+| `M01` | Nour Maatouk | Cairo |
+| `M02` | Dania Elbakri | Alexandria |
+| `M03` | Ahmed Atef | Giza |
 
 ## Team
 
