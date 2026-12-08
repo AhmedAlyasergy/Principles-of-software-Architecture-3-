@@ -51,6 +51,12 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ id: managerId }),
         });
+        if (res.status === 503) {
+          // ADR-003: Firestore did not answer in time
+          document.getElementById("err").innerText =
+            "DATABASE UNREACHABLE - PLEASE TRY AGAIN";
+          return;
+        }
         const result = await res.text();
         if (result === "OK" || result === "SUCCESS") {
           window.location.href = "index.html";

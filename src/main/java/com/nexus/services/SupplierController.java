@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.nexus.models.Manager;
 import com.nexus.models.Supplier;
+import com.nexus.persistence.DataStoreUnavailableException;
+import com.nexus.persistence.FirestoreGateway;
 
 @RestController
 @RequestMapping("/api/suppliers")
@@ -19,9 +21,11 @@ public class SupplierController {
     @GetMapping("/list")
     public List<Supplier> listSuppliers() {
         List<Supplier> out = new ArrayList<>();
+        // ADR-003: timeout + one retry; if Firestore is down this throws and the API answers 503.
+        var docs = FirestoreGateway.getInstance()
+                .call("list suppliers", db -> db.collection("suppliers").get())
+                .getDocuments();
         try {
-            var db = FirebaseService.getInstance().getDb();
-            var docs = db.collection("suppliers").get().get().getDocuments();
 
             Manager current = SessionManager.getInstance().getCurrentManager();
             String section = (current == null) ? "" : current.getSection();
@@ -41,11 +45,13 @@ public class SupplierController {
 
     @PostMapping("/create")
     public String createSupplier(@RequestBody Supplier s) {
+        if (s.getId() == null || s.getId().isBlank()) return "BAD_REQUEST";
         try {
-            var db = FirebaseService.getInstance().getDb();
-            if (s.getId() == null || s.getId().isBlank()) return "BAD_REQUEST";
-            db.collection("suppliers").document(s.getId()).set(s).get();
+            FirestoreGateway.getInstance()
+                    .call("create supplier " + s.getId(), db -> db.collection("suppliers").document(s.getId()).set(s));
             return "OK";
+        } catch (DataStoreUnavailableException e) {
+            throw e; // answered as 503 by ApiErrorHandler
         } catch (Exception e) {
             System.err.println("Error creating supplier: " + e.getMessage());
             return "ERROR";

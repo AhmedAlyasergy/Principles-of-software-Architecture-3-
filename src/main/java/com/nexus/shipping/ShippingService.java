@@ -1,7 +1,6 @@
 package com.nexus.shipping;
 
-import com.google.cloud.firestore.Firestore;
-import com.nexus.services.FirebaseService;
+import com.nexus.persistence.FirestoreGateway;
 import com.nexus.shipping.bridge.ShippableProduct;
 
 import java.util.ArrayList;
@@ -12,7 +11,10 @@ import java.util.logging.Logger;
 public class ShippingService {
 
     private static final Logger LOGGER = Logger.getLogger(ShippingService.class.getName());
-    private final Firestore db = FirebaseService.getInstance().getDb();
+    // ADR-003: all Firestore calls go through the gateway (timeout + one retry).
+    // If Firestore is down the gateway throws DataStoreUnavailableException and the API answers 503,
+    // instead of reporting success for a shipment that was never saved.
+    private final FirestoreGateway gateway = FirestoreGateway.getInstance();
 
     public ShipmentRecord dispatch(ShippableProduct product, String destination) {
         ShipmentRecord record = product.ship(destination);
@@ -22,33 +24,27 @@ public class ShippingService {
 
     public List<ShipmentRecord> listShipments() {
         List<ShipmentRecord> records = new ArrayList<>();
-        try {
-            var docs = db.collection("shipments").get().get().getDocuments();
-            for (var doc : docs) {
-                records.add(doc.toObject(ShipmentRecord.class));
-            }
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Error fetching shipments from Firestore", e);
+        var docs = gateway.call("list shipments", db -> db.collection("shipments").get()).getDocuments();
+        for (var doc : docs) {
+            records.add(doc.toObject(ShipmentRecord.class));
         }
         return records;
     }
 
     public boolean updateShipmentStatus(String shipmentId, String newStatus) {
         try {
-            db.collection("shipments").document(shipmentId).update("status", newStatus).get();
+            gateway.call("update shipment " + shipmentId,
+                    db -> db.collection("shipments").document(shipmentId).update("status", newStatus));
             return true;
-        } catch (Exception e) {
+        } catch (IllegalArgumentException | IllegalStateException e) {
             LOGGER.log(Level.SEVERE, "Error updating shipment status for " + shipmentId, e);
             return false;
         }
     }
 
     private void persistShipment(ShipmentRecord record) {
-        try {
-            db.collection("shipments").document(record.getShipmentId()).set(record).get();
-            System.out.println("Cloud Sync: Shipment " + record.getShipmentId() + " persisted.");
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Error persisting shipment record", e);
-        }
+        gateway.call("save shipment " + record.getShipmentId(),
+                db -> db.collection("shipments").document(record.getShipmentId()).set(record));
+        System.out.println("Cloud Sync: Shipment " + record.getShipmentId() + " persisted.");
     }
 }

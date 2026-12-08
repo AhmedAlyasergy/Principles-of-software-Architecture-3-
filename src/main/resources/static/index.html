@@ -451,7 +451,11 @@
         }
 
         const res = await fetch("/api/inventory/list");
-        const data = await res.json();
+        // ADR-003: the API answers 503 DATA_STORE_UNAVAILABLE when Firestore does not respond
+        if (!res.ok) {
+          alert("Database unreachable, please try again.");
+        }
+        const data = res.ok ? await res.json() : [];
 
         window.currentManager = boss;
 
@@ -604,7 +608,9 @@
         });
 
         if (!res.ok) {
-          alert("Failed to send restock request.");
+          alert(res.status === 503
+            ? "Database unreachable, stock not changed. Please try again."
+            : "Failed to send restock request.");
           return;
         }
 
@@ -679,6 +685,11 @@
         let res = await fetch(queryUrl, { method: "POST" });
         if (res.ok) {
           return true;
+        }
+        if (res.status === 503) {
+          // ADR-003: database unreachable, stock NOT changed; do not send the request again
+          alert("Database unreachable, stock not changed. Please try again.");
+          return false;
         }
 
         // Fallback for any running instance still expecting JSON body format.

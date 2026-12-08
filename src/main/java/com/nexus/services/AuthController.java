@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.nexus.models.Manager;
+import com.nexus.persistence.FirestoreGateway;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -14,15 +15,15 @@ public class AuthController {
 
     @PostMapping("/login")
     public String login(@RequestBody Manager loginRequest) throws Exception {
-        var db = FirebaseService.getInstance().getDb();
         String managerId = loginRequest.getId() == null ? "" : loginRequest.getId().trim().toUpperCase();
         if (managerId.isEmpty()) {
             return "UNAUTHORIZED";
         }
         
         // 1. Check Firebase if Manager ID exists
-        var docRef = db.collection("managers").document(managerId).get();
-        var doc = docRef.get();
+        //    ADR-003: timeout + one retry; if Firestore is down this throws and the API answers 503.
+        var doc = FirestoreGateway.getInstance()
+                .call("login " + managerId, db -> db.collection("managers").document(managerId).get());
 
         if (doc.exists()) {
             Manager m = new Manager();

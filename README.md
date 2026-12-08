@@ -73,6 +73,20 @@ Login uses the manager ID only (no password). On startup the app seeds managers,
 | `M02` | Dania Elbakri | Alexandria |
 | `M03` | Ahmed Atef | Giza |
 
+## Availability tactic: Firestore timeout + retry (ADR-003)
+
+Every Firestore call goes through `com.nexus.persistence.FirestoreGateway`:
+
+1. Wait at most **1 s** for Firestore to answer.
+2. No answer or connection error: wait **0.5 s**, then try **once more**.
+3. Still failing: log `DATA_STORE_UNAVAILABLE` and answer **HTTP 503** (`com.nexus.web.ApiErrorHandler`):
+   `{"code":"DATA_STORE_UNAVAILABLE","message":"Database unreachable, please try again.", ...}`
+
+Stock changes run inside a Firestore transaction that re-reads the quantity and refuses a negative result.
+Restock alerts (Observer) are sent only after the save succeeded. Worst case is about 2.5 s (limit: 3 s).
+
+Tune without code changes: `FIRESTORE_TIMEOUT_MS` and `FIRESTORE_RETRY_DELAY_MS` (environment variables, also passed through `docker-compose.yml`).
+
 ## Automated tests
 
 Tests need no Firebase key and no network access to Firestore.
@@ -85,6 +99,8 @@ Tests need no Firebase key and no network access to Firestore.
 | `OrderTest` | Unit | Order totals per type + tax, status rules (NEW -> CHECKED_OUT / CANCELLED) |
 | `OrderControllerTest` | Unit | Factory picks the strategy, Command cancels, active orders vs history |
 | `OrderApiIntegrationTest` | Integration | REST API with JSON: create -> checkout / cancel, 404 error responses |
+| `FirestoreGatewayTest` | Unit | Tactic 1 (ADR-003): 1 s timeout, one retry after 0.5 s, failure reported in < 3 s, business errors not retried |
+| `ApiErrorHandlerTest` | Unit (web) | A database outage is answered as HTTP 503 `DATA_STORE_UNAVAILABLE` |
 
 Run them:
 

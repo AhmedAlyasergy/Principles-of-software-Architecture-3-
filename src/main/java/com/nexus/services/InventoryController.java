@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.nexus.models.Manager;
 import com.nexus.models.Product;
+import com.nexus.persistence.FirestoreGateway;
 
 @RestController
 @RequestMapping("/api/inventory")
@@ -17,10 +18,11 @@ public class InventoryController {
     @GetMapping("/list")
     public List<Product> getLiveInventory() {
         List<Product> list = new ArrayList<>();
+        // ADR-003: timeout + one retry; if Firestore is down this throws and the API answers 503.
+        var documents = FirestoreGateway.getInstance()
+                .call("list inventory", db -> db.collection("inventory").get())
+                .getDocuments();
         try {
-            var db = FirebaseService.getInstance().getDb();
-            var future = db.collection("inventory").get();
-            var documents = future.get().getDocuments();
 
             Manager current = SessionManager.getInstance().getCurrentManager();
             String section = (current == null) ? "" : current.getSection();

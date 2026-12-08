@@ -1,8 +1,8 @@
 package com.nexus.shipping;
 
-import com.google.cloud.firestore.Firestore;
 import com.nexus.models.Supplier;
-import com.nexus.services.FirebaseService;
+import com.nexus.persistence.DataStoreUnavailableException;
+import com.nexus.persistence.FirestoreGateway;
 import com.nexus.shipping.adapter.LegacySupplierSystem;
 import com.nexus.shipping.adapter.SupplierShippingAdapter;
 import com.nexus.shipping.bridge.DeliveryMethod;
@@ -94,8 +94,10 @@ public class ShippingController {
         );
 
         try {
-            Firestore db = FirebaseService.getInstance().getDb();
-            db.collection("suppliers").document(supplier.getId()).set(supplier).get();
+            FirestoreGateway.getInstance().call("sync supplier " + supplier.getId(),
+                    db -> db.collection("suppliers").document(supplier.getId()).set(supplier));
+        } catch (DataStoreUnavailableException e) {
+            throw e; // ADR-003: answered as 503 by ApiErrorHandler
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Failed to save supplier to Firestore: " + request.getSupplierCode(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -130,6 +132,8 @@ public class ShippingController {
         try {
             ShipmentRecord record = shippingService.dispatch(product, request.getDestination());
             return ResponseEntity.ok(record);
+        } catch (DataStoreUnavailableException e) {
+            throw e; // ADR-003: answered as 503 by ApiErrorHandler
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Dispatch failed for product: " + request.getProductId(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

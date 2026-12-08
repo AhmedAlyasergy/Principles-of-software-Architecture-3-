@@ -1,11 +1,12 @@
 package com.nexus.services;
 
-import com.google.cloud.firestore.Firestore;
 import com.nexus.models.Product;
+import com.nexus.persistence.FirestoreGateway;
 
 public class InventoryService {
-    
-    private Firestore db = FirebaseService.getInstance().getDb();
+
+    // ADR-003: all Firestore calls go through the gateway (timeout + one retry).
+    private final FirestoreGateway gateway = FirestoreGateway.getInstance();
     private InventoryManager eventManager;
 
     public InventoryService() {
@@ -18,8 +19,8 @@ public class InventoryService {
     // 1. Method to ADD a product (Logical and Clean)
     public void addProductToCloud(Product p) {
         try {
-            // This line sends the object directly to Firebase
-            db.collection("inventory").document(p.getId()).set(p);
+            // This line sends the object directly to Firebase (and now waits for the answer)
+            gateway.call("add product " + p.getId(), db -> db.collection("inventory").document(p.getId()).set(p));
             System.out.println("Cloud Sync: Added " + p.getName());
         } catch (Exception e) {
             System.err.println("Error adding product: " + e.getMessage());
@@ -32,18 +33,20 @@ public class InventoryService {
             System.out.println("BLOCKED: Cannot have negative stock.");
             return;
         }
-        db.collection("inventory").document(productId).update("quantity", newQuantity);
+        // ADR-003: change stock inside a transaction (also re-checks "not negative")
+        gateway.updateQuantityInTransaction(productId, current -> newQuantity);
     }
 
     // 3. Method to DELETE (Flexible feature)
     public void removeProductFromCloud(String productId) {
-        db.collection("inventory").document(productId).delete();
+        gateway.call("remove product " + productId, db -> db.collection("inventory").document(productId).delete());
         System.out.println("Cloud Sync: Removed item " + productId);
     }
 
     public void updateStockInCloud(Product p) {
         try {
-            db.collection("inventory").document(p.getId()).set(p);
+            gateway.call("update product " + p.getId(), db -> db.collection("inventory").document(p.getId()).set(p));
+            // ADR-003: alerts only after the save succeeded
             if (eventManager != null) {
                 eventManager.notifyObservers(p);
             }

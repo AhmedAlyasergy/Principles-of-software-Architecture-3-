@@ -4,14 +4,14 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 
-import com.google.cloud.firestore.Firestore;
 import com.nexus.models.Manager;
 import com.nexus.models.Product;
 import com.nexus.models.Supplier;
+import com.nexus.persistence.FirestoreGateway;
 
 public class DatabaseSeeder {
     public static void uploadManagers() {
-        Firestore db = FirebaseService.getInstance().getDb();
+        FirestoreGateway gateway = FirestoreGateway.getInstance();
 
         try {
             InputStream is = DatabaseSeeder.class.getClassLoader().getResourceAsStream("managers.csv");
@@ -27,7 +27,7 @@ public class DatabaseSeeder {
             while ((line = br.readLine()) != null) {
                 String[] data = line.split(",");
                 Manager manager = new Manager(data[0], data[1], data[2]);
-                db.collection("managers").document(manager.getId()).set(manager).get();
+                gateway.call("seed managers " + manager.getId(), db -> db.collection("managers").document(manager.getId()).set(manager));
                 System.out.println("Cloud Sync SUCCESS: Manager " + manager.getId());
             }
             System.out.println(">>> ALL MANAGERS UPLOADED TO FIREBASE <<<");
@@ -37,7 +37,7 @@ public class DatabaseSeeder {
     }
 
     public static void uploadInventory() {
-        Firestore db = FirebaseService.getInstance().getDb();
+        FirestoreGateway gateway = FirestoreGateway.getInstance();
         
         try {
             // Locate the file you just created in the resources folder
@@ -65,7 +65,7 @@ public class DatabaseSeeder {
 
                 // Push to Firebase! 
                 // We use the ID from the CSV as the document name
-                db.collection("inventory").document(p.getId()).set(p).get();
+                gateway.call("seed inventory " + p.getId(), db -> db.collection("inventory").document(p.getId()).set(p));
                 System.out.println("Cloud Sync SUCCESS: " + p.getName());
             }
             System.out.println(">>> ALL DATA UPLOADED TO FIREBASE <<<");
@@ -75,7 +75,7 @@ public class DatabaseSeeder {
     }
 
     public static void uploadSuppliers() {
-        Firestore db = FirebaseService.getInstance().getDb();
+        FirestoreGateway gateway = FirestoreGateway.getInstance();
 
         try {
             InputStream is = DatabaseSeeder.class.getClassLoader().getResourceAsStream("suppliers.csv");
@@ -91,7 +91,7 @@ public class DatabaseSeeder {
             while ((line = br.readLine()) != null) {
                 String[] data = line.split(",");
                 Supplier s = new Supplier(data[0], data[1], data[2], data[3], data[4]);
-                db.collection("suppliers").document(s.getId()).set(s).get();
+                gateway.call("seed suppliers " + s.getId(), db -> db.collection("suppliers").document(s.getId()).set(s));
                 System.out.println("Cloud Sync SUCCESS: Supplier " + s.getId());
             }
             System.out.println(">>> ALL SUPPLIERS UPLOADED TO FIREBASE <<<");

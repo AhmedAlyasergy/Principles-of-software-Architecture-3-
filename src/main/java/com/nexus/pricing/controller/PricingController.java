@@ -9,7 +9,8 @@ import com.nexus.models.Product;
 import com.nexus.pricing.manager.PricingManager;
 import com.nexus.pricing.models.Order;
 import com.nexus.pricing.strategies.BlackFridayPricing;
-import com.nexus.services.FirebaseService;
+import com.nexus.persistence.DataStoreUnavailableException;
+import com.nexus.persistence.FirestoreGateway;
 
 @RestController
 @RequestMapping("/api/pricing")
@@ -20,12 +21,9 @@ public class PricingController {
 
         try {
 
-            var db = FirebaseService.getInstance().getDb();
-
-            var doc = db.collection("inventory")
-                        .document(id)
-                        .get()
-                        .get();
+            // ADR-003: timeout + one retry through the gateway
+            var doc = FirestoreGateway.getInstance()
+                    .call("price product " + id, db -> db.collection("inventory").document(id).get());
 
             Product product = doc.toObject(Product.class);
 
@@ -34,6 +32,8 @@ public class PricingController {
 
             return order.calculateTotal();
 
+        } catch (DataStoreUnavailableException e) {
+            throw e; // answered as 503 by ApiErrorHandler instead of a silent -1
         } catch (Exception e) {
             return -1;
         }

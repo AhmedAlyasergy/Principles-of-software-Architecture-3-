@@ -13,7 +13,8 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 import com.google.cloud.firestore.DocumentSnapshot;
-import com.google.cloud.firestore.Firestore;
+import com.nexus.persistence.DataStoreUnavailableException;
+import com.nexus.persistence.FirestoreGateway;
 
 @Service
 public class RestockSystem implements ManagerSubject {
@@ -55,18 +56,17 @@ public class RestockSystem implements ManagerSubject {
         String safeItem = (item == null || item.isBlank()) ? "Unknown Item" : item.trim();
 
         logEvent(safeBranch, safeItem, "REQUEST", "", safeBranch + " requested " + safeItem);
-        notifyObservers(safeBranch, safeItem);
+        // ADR-003: save first; alerts and audit records are sent only after the save succeeds.
+        // If Firestore is down, fulfillRestock throws, observers are NOT notified and the API answers 503.
         fulfillRestock(safeBranch, safeItem);
+        notifyObservers(safeBranch, safeItem);
     }
 
     private void fulfillRestock(String branch, String item) {
+        FirestoreGateway gateway = FirestoreGateway.getInstance();
         try {
-            Firestore db = FirebaseService.getInstance().getDb();
-            if (db == null) {
-                return;
-            }
-
-            for (DocumentSnapshot doc : db.collection("inventory").get().get().getDocuments()) {
+            for (DocumentSnapshot doc : gateway.call("list inventory for restock",
+                    db -> db.collection("inventory").get()).getDocuments()) {
                 String docId = doc.getId();
                 String docName = doc.getString("name");
                 String docWarehouse = doc.getString("warehouse");
@@ -80,17 +80,21 @@ public class RestockSystem implements ManagerSubject {
                 }
 
                 Long thresholdValue = doc.getLong("threshold");
-                Long quantityValue = doc.getLong("quantity");
                 int threshold = thresholdValue == null ? 0 : thresholdValue.intValue();
-                int currentQuantity = quantityValue == null ? 0 : quantityValue.intValue();
-                int replenishedQuantity = Math.max(currentQuantity, threshold + 10);
 
-                db.collection("inventory").document(docId).update("quantity", replenishedQuantity).get();
+                // ADR-003: stock changes only inside a transaction that re-reads the current quantity
+                // and refuses a negative result. max(...) makes a repeated (retried) update harmless.
+                int replenishedQuantity = gateway.updateQuantityInTransaction(docId,
+                        currentQuantity -> Math.max(currentQuantity, threshold + 10));
                 logEvent(branch, item, "RESTOCKED", "", item + " restocked to " + replenishedQuantity + " units");
                 return;
             }
 
             logEvent(branch, item, "RESTOCKED", "", item + " restock recorded, but no matching inventory item was found");
+        } catch (DataStoreUnavailableException e) {
+            logEvent(branch, item, "RESTOCK_FAILED", "", "Database unreachable, stock NOT changed for " + item
+                    + " (" + e.getMessage() + ")");
+            throw e;
         } catch (Exception e) {
             logEvent(branch, item, "RESTOCK_FAILED", "", "Failed to update inventory for " + item + ": " + e.getMessage());
         }

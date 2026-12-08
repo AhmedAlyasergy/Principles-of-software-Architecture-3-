@@ -198,6 +198,10 @@
 
       async function loadProducts() {
         const res = await fetch("/api/inventory/list");
+        if (!res.ok) {
+          alert("Database unreachable, please try again.");
+          return;
+        }
         const data = await res.json();
 
         products = data;
@@ -217,7 +221,7 @@
 
         const res = await fetch("/api/pricing/calculate/" + id);
 
-        const finalPrice = await res.text();
+        const finalPrice = res.ok ? await res.text() : "Database unreachable, try again";
 
         const product = products.find((p) => p.id === id);
 
