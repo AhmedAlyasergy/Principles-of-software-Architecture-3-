@@ -173,4 +173,47 @@ class FirestoreGatewayTest {
         assertEquals(2, FirestoreGateway.MAX_ATTEMPTS);
         assertTrue(worstCase < 3000, "worst case " + worstCase + " ms");
     }
+
+    @Test
+    @DisplayName("Transaction: ONE attempt with its own (longer) limit, no retry")
+    void transactionSingleAttempt() {
+        FirestoreGateway gateway = new FirestoreGateway(() -> null, FAST_TIMEOUT_MS, FAST_RETRY_DELAY_MS, 300);
+        AtomicInteger attempts = new AtomicInteger();
+
+        long start = System.currentTimeMillis();
+        assertThrows(DataStoreUnavailableException.class, () -> gateway.callTransaction("update stock", db -> {
+            attempts.incrementAndGet();
+            return neverAnswers();
+        }));
+        long elapsed = System.currentTimeMillis() - start;
+
+        assertEquals(1, attempts.get(), "a transaction is not retried by the gateway");
+        assertTrue(elapsed >= 300, "waits the transaction limit, took " + elapsed + " ms");
+        assertTrue(elapsed < 300 + FAST_RETRY_DELAY_MS + FAST_TIMEOUT_MS, "no second attempt, took " + elapsed + " ms");
+    }
+
+    @Test
+    @DisplayName("Transaction that needs more than 1 s (but less than its limit) succeeds")
+    void slowTransactionSucceeds() {
+        FirestoreGateway gateway = new FirestoreGateway(() -> null, FAST_TIMEOUT_MS, FAST_RETRY_DELAY_MS, 1000);
+        SettableApiFuture<Integer> commit = SettableApiFuture.create();
+        new Thread(() -> {
+            try {
+                Thread.sleep(400); // slower than the 100 ms read limit used here
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            commit.set(20);
+        }).start();
+
+        Integer saved = gateway.callTransaction("update stock", db -> commit);
+        assertEquals(20, saved.intValue());
+    }
+
+    @Test
+    @DisplayName("Default transaction limit (2.5 s) also fits the 3 s scenario")
+    void transactionDefaultFitsScenario() {
+        assertEquals(2500, FirestoreGateway.DEFAULT_TRANSACTION_TIMEOUT_MS);
+        assertTrue(FirestoreGateway.DEFAULT_TRANSACTION_TIMEOUT_MS < 3000);
+    }
 }

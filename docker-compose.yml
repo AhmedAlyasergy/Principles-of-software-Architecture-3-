@@ -18,6 +18,8 @@ services:
       # ADR-003 Tactic 1: Firestore timeout and retry delay (tune during the load test)
       FIRESTORE_TIMEOUT_MS: ${FIRESTORE_TIMEOUT_MS:-1000}
       FIRESTORE_RETRY_DELAY_MS: ${FIRESTORE_RETRY_DELAY_MS:-500}
+      # Stock transactions: one attempt, at most 2.5 s (need ~3 round trips)
+      FIRESTORE_TX_TIMEOUT_MS: ${FIRESTORE_TX_TIMEOUT_MS:-2500}
     volumes:
       # Restock audit log (CSV) survives restarts in a named volume.
       # View it with: docker compose exec nexus-api cat restock_requests_audit.csv

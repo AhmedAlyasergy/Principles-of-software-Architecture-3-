@@ -1,0 +1,682 @@
+{
+  "info": {
+    "name": "Nexus - Security demo (ADR-004)",
+    "description": "Milestone 3, Tactic 2. Run in order (Runner or Send one by one). Start the app first: docker compose up. Change baseUrl if you use another port. Expected status is in each request name; each request has tests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 - Get CSRF token",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/csrf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "csrf"
+          ]
+        },
+        "description": "Stores the CSRF token in {{xsrf}}. Postman also keeps the XSRF-TOKEN and JSESSIONID cookies automatically."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test('token received', () => pm.expect(pm.response.json().token).to.be.a('string'));",
+              "pm.collectionVariables.set('xsrf', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - No login: inventory is blocked (401)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/inventory/list",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "inventory",
+            "list"
+          ]
+        },
+        "description": "Anyone who is not logged in is refused."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"401 Unauthorized\", () => pm.response.to.have.status(401));",
+              "pm.test(\"code is UNAUTHENTICATED\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Login without CSRF token (403)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Same login, but without the X-XSRF-TOKEN header: refused by CSRF protection.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\": \"M01\", \"password\": \"Cairo@2026\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"403 Forbidden\", () => pm.response.to.have.status(403));",
+              "pm.test(\"code is CSRF_TOKEN_INVALID\", () => pm.expect(pm.response.json().code).to.eql(\"CSRF_TOKEN_INVALID\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Login M01 with WRONG password (401)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{xsrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Knowing the manager id is no longer enough.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\": \"M01\", \"password\": \"wrong\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"401 Unauthorized\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Login M01 (Cairo) - correct",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{xsrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Creates a server-side session for this client only (JSESSIONID cookie).",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\": \"M01\", \"password\": \"Cairo@2026\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"body is OK\", () => pm.expect(pm.response.text()).to.eql(\"OK\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Who am I (session)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/session",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "session"
+          ]
+        },
+        "description": "The session belongs to M01."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"logged in as M01\", () => pm.expect(pm.response.json().id).to.eql(\"M01\"));",
+              "pm.test(\"password hash never sent\", () => pm.expect(pm.response.json()).to.not.have.property(\"passwordHash\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Inventory as M01: Cairo items only",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/inventory/list",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "inventory",
+            "list"
+          ]
+        },
+        "description": "Branch filtering uses this client's own session."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"only Cairo items\", () => pm.response.json().forEach(p => pm.expect(p.warehouse).to.eql(\"Cairo\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - M01 calls M00-only 'contact supplier' (403)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{xsrf}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/contact-supplier?item=iPhone 15 Pro",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "contact-supplier"
+          ],
+          "query": [
+            {
+              "key": "item",
+              "value": "iPhone 15 Pro"
+            }
+          ]
+        },
+        "description": "Branch managers cannot run M00 operations, even by calling the API directly."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"403 Forbidden\", () => pm.response.to.have.status(403));",
+              "pm.test(\"code is FORBIDDEN\", () => pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 - M01 requests restock for ALEXANDRIA (403)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{xsrf}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/request-restock?branch=Alexandria&item=iPhone 15 Pro",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "request-restock"
+          ],
+          "query": [
+            {
+              "key": "branch",
+              "value": "Alexandria"
+            },
+            {
+              "key": "item",
+              "value": "iPhone 15 Pro"
+            }
+          ]
+        },
+        "description": "A branch manager can act only for their own branch."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"403 Forbidden\", () => pm.response.to.have.status(403));",
+              "pm.test(\"code is FORBIDDEN\", () => pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 - M01 requests restock for CAIRO (200)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{xsrf}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/request-restock?branch=Cairo&item=Logitech C920 WebCam",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "request-restock"
+          ],
+          "query": [
+            {
+              "key": "branch",
+              "value": "Cairo"
+            },
+            {
+              "key": "item",
+              "value": "Logitech C920 WebCam"
+            }
+          ]
+        },
+        "description": "Own branch: allowed (this really updates Firestore)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 - Logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{xsrf}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/logout",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "logout"
+          ]
+        },
+        "description": "Ends the server-side session."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test(\"code is LOGGED_OUT\", () => pm.expect(pm.response.json().code).to.eql(\"LOGGED_OUT\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 - Inventory after logout (401)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/inventory/list",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "inventory",
+            "list"
+          ]
+        },
+        "description": "The old session no longer works."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"401 Unauthorized\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 - Get a fresh CSRF token",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/csrf",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "csrf"
+          ]
+        },
+        "description": "Logout removed the old CSRF token."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+              "pm.test('token received', () => pm.expect(pm.response.json().token).to.be.a('string'));",
+              "pm.collectionVariables.set('xsrf', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 - Login M00 (Global)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{xsrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Global manager.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\": \"M00\", \"password\": \"Global@2026\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 - M00 calls 'contact supplier' (200)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{xsrf}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/contact-supplier?item=iPhone 15 Pro",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "contact-supplier"
+          ],
+          "query": [
+            {
+              "key": "item",
+              "value": "iPhone 15 Pro"
+            }
+          ]
+        },
+        "description": "Same request as step 07, right role: allowed."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 - M00 requests restock (403, receive-only)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{xsrf}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/request-restock?branch=Cairo&item=iPhone 15 Pro",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "request-restock"
+          ],
+          "query": [
+            {
+              "key": "branch",
+              "value": "Cairo"
+            },
+            {
+              "key": "item",
+              "value": "iPhone 15 Pro"
+            }
+          ]
+        },
+        "description": "M00 receives restock requests; it does not send them."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"403 Forbidden\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 - Logout M00",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{xsrf}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/logout",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "logout"
+          ]
+        },
+        "description": "Clean up."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"200 OK\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8085"
+    },
+    {
+      "key": "xsrf",
+      "value": ""
+    }
+  ]
+}

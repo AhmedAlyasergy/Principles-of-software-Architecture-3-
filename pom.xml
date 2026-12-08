@@ -34,6 +34,16 @@
       <artifactId>javafx-fxml</artifactId>
       <version>17.0.2</version>
     </dependency>
+    <!-- Security (ADR-004): sessions, login, roles, CSRF, BCrypt passwords -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-test</artifactId>
+      <scope>test</scope>
+    </dependency>
     <!-- Testing: JUnit 5, MockMvc, Hamcrest, JsonPath (test scope only, not in the app jar) -->
     <dependency>
       <groupId>org.springframework.boot</groupId>

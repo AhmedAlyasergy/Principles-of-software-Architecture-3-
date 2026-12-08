@@ -1,5 +1,5 @@
-id,name,section
-M00,Global Manager,All
-M01,Nour Maatouk,Cairo
-M02,Dania Elbakri,Alexandria
-M03,Ahmed Atef,Giza
+id,name,section,password_hash
+M00,Global Manager,All,$2a$10$FJLjrJgHN8DWLUmMRwnddO2QsjMTik3lRxDUUirlI8rtGkbc0xgZa
+M01,Nour Maatouk,Cairo,$2a$10$yNa0nzqTWiM2mBytUfWdu.12nQLGbCN4VRbJTadvXcs8rwzOwfAOa
+M02,Dania Elbakri,Alexandria,$2a$10$1ojt9mYgaAEpULGDLpwXlOUwdt3NGnaZT2FwORYhQcdLbl0tKJ2aa
+M03,Ahmed Atef,Giza,$2a$10$AqW4TTrBDvav30rQtFeZRece3M55eAfY3F7Jg9EQoO5IGjijuyddG

@@ -7,9 +7,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.nexus.models.Manager;
 import com.nexus.models.Product;
 import com.nexus.persistence.FirestoreGateway;
+import com.nexus.security.CurrentUser;
 
 @RestController
 @RequestMapping("/api/inventory")
@@ -24,8 +24,8 @@ public class InventoryController {
                 .getDocuments();
         try {
 
-            Manager current = SessionManager.getInstance().getCurrentManager();
-            String section = (current == null) ? "" : current.getSection();
+            // ADR-004: branch of the manager logged in on THIS browser (own session)
+            String section = CurrentUser.section();
 
             for (var doc : documents) {
                 Product p = doc.toObject(Product.class);

@@ -3,12 +3,16 @@ package com.nexus.services;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.nexus.security.CurrentUser;
+import com.nexus.security.NexusUser;
 
 @RestController
 @RequestMapping("/api")
@@ -43,6 +47,15 @@ public class NotificationController {
 
         if (resolvedBranch == null || resolvedBranch.isBlank() || resolvedItem == null || resolvedItem.isBlank()) {
             return ResponseEntity.badRequest().body("branch and item are required");
+        }
+
+        // ADR-004: a branch manager may request restock only for their own branch.
+        // (Only branch managers reach this method - see SecurityConfig; M00 is receive-only.)
+        NexusUser user = CurrentUser.get()
+                .orElseThrow(() -> new AccessDeniedException("Not logged in"));
+        if (!user.canActForBranch(resolvedBranch)) {
+            throw new AccessDeniedException(user.getId() + " (" + user.getSection()
+                    + ") cannot request restock for branch " + resolvedBranch);
         }
 
         restockSystem.requestRestock(resolvedBranch, resolvedItem);

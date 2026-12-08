@@ -9,10 +9,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.nexus.models.Manager;
 import com.nexus.models.Supplier;
 import com.nexus.persistence.DataStoreUnavailableException;
 import com.nexus.persistence.FirestoreGateway;
+import com.nexus.security.CurrentUser;
 
 @RestController
 @RequestMapping("/api/suppliers")
@@ -27,8 +27,8 @@ public class SupplierController {
                 .getDocuments();
         try {
 
-            Manager current = SessionManager.getInstance().getCurrentManager();
-            String section = (current == null) ? "" : current.getSection();
+            // ADR-004: branch of the manager logged in on THIS browser (own session)
+            String section = CurrentUser.section();
 
             for (var d : docs) {
                 Supplier s = d.toObject(Supplier.class);

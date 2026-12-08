@@ -64,14 +64,16 @@ Requirements: Java 17+ and Maven 3.9+.
 
 ### Demo accounts
 
-Login uses the manager ID only (no password). On startup the app seeds managers, inventory and suppliers into Firestore from the CSV files in `src/main/resources`.
+Log in with **manager ID + password**. On startup the app seeds managers (with BCrypt password hashes), inventory and suppliers into Firestore from the CSV files in `src/main/resources`.
 
-| Manager ID | Name | Section |
-|---|---|---|
-| `M00` | Global Manager | All |
-| `M01` | Nour Maatouk | Cairo |
-| `M02` | Dania Elbakri | Alexandria |
-| `M03` | Ahmed Atef | Giza |
+| Manager ID | Password | Name | Branch | Role |
+|---|---|---|---|---|
+| `M00` | `Global@2026` | Global Manager | All | GLOBAL_MANAGER (sees all branches, contacts suppliers, receives restock requests) |
+| `M01` | `Cairo@2026` | Nour Maatouk | Cairo | BRANCH_MANAGER |
+| `M02` | `Alex@2026` | Dania Elbakri | Alexandria | BRANCH_MANAGER |
+| `M03` | `Giza@2026` | Ahmed Atef | Giza | BRANCH_MANAGER |
+
+These are demo passwords for the course prototype; only their hashes are stored. Change them in `managers.csv` (column `password_hash`) for any real use.
 
 ## Availability tactic: Firestore timeout + retry (ADR-003)
 
@@ -83,9 +85,33 @@ Every Firestore call goes through `com.nexus.persistence.FirestoreGateway`:
    `{"code":"DATA_STORE_UNAVAILABLE","message":"Database unreachable, please try again.", ...}`
 
 Stock changes run inside a Firestore transaction that re-reads the quantity and refuses a negative result.
+A transaction needs about three round trips, so it gets **one attempt with a 2.5 s limit** (no retry) instead of 1 s + retry; this was measured in Milestone 3 (two 1 s attempts both timed out).
 Restock alerts (Observer) are sent only after the save succeeded. Worst case is about 2.5 s (limit: 3 s).
 
-Tune without code changes: `FIRESTORE_TIMEOUT_MS` and `FIRESTORE_RETRY_DELAY_MS` (environment variables, also passed through `docker-compose.yml`).
+Tune without code changes: `FIRESTORE_TIMEOUT_MS`, `FIRESTORE_RETRY_DELAY_MS` and `FIRESTORE_TX_TIMEOUT_MS` (environment variables, also passed through `docker-compose.yml`).
+
+## Security tactic: sessions + authorization (ADR-004)
+
+Implemented with Spring Security (`com.nexus.security`):
+
+- **Authenticate:** ID + password, checked against a BCrypt hash in Firestore (`FirestoreUserDetailsService`).
+- **Own session per browser:** server-side session (`JSESSIONID` cookie: HttpOnly, SameSite=Lax, 30 min idle timeout). This replaces the old global `SessionManager`, where the last login became the manager for everyone. Logout: `POST /api/auth/logout`.
+- **Authorize:**
+
+  | Endpoint | Who |
+  |---|---|
+  | `/api/auth/login`, `/api/auth/session`, `/api/auth/csrf` | everyone |
+  | `/api/contact-supplier` | M00 only |
+  | `/api/request-restock` | branch managers, **own branch only** |
+  | every other `/api/**` | any logged-in manager |
+
+- **CSRF protection** on every POST (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header; `static/nexus-api.js` adds it for the web pages).
+- **Errors:** `401 {"code":"UNAUTHENTICATED"}`, `403 {"code":"FORBIDDEN"}` or `403 {"code":"CSRF_TOKEN_INVALID"}`.
+- **Audit trail:** logins, failed logins, logouts, 401s and 403s go to the log and to `security_audit.csv`
+  (Docker: `docker compose exec nexus-api cat security_audit.csv`).
+- Over HTTPS set `SESSION_COOKIE_SECURE=true` so the session cookie is sent only over TLS.
+
+**Demo with Postman / Apidog:** import `docs/Nexus_Security_Demo.postman_collection.json`, set `baseUrl` (default `http://localhost:8085`) and run the 17 requests in order. Each one has the expected status in its name and automatic tests.
 
 ## Automated tests
 
@@ -101,6 +127,8 @@ Tests need no Firebase key and no network access to Firestore.
 | `OrderApiIntegrationTest` | Integration | REST API with JSON: create -> checkout / cancel, 404 error responses |
 | `FirestoreGatewayTest` | Unit | Tactic 1 (ADR-003): 1 s timeout, one retry after 0.5 s, failure reported in < 3 s, business errors not retried |
 | `ApiErrorHandlerTest` | Unit (web) | A database outage is answered as HTTP 503 `DATA_STORE_UNAVAILABLE` |
+| `SecurityIntegrationTest` | Integration (security) | ADR-004: 401 without login, password check, two independent sessions, logout, M00-only and own-branch rules (403), CSRF, audit, 503 on DB outage during login |
+| `NexusUserTest` | Unit | Roles and the own-branch rule |
 
 Run them:
 

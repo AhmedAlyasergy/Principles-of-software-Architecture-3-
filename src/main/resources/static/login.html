@@ -40,16 +40,26 @@
       <img src="NexuesLogo.png" style="width: 180px; margin-bottom: 20px" />
       <h3 style="color: var(--white)">GATEWAY ACCESS</h3>
       <input type="text" id="mId" placeholder="MANAGER ID (e.g., M01)" />
+      <input
+        type="password"
+        id="mPass"
+        placeholder="PASSWORD"
+        onkeydown="if (event.key === 'Enter') login()"
+      />
       <button onclick="login()">AUTHORIZE</button>
       <p id="err" style="color: #ff4d4d; margin-top: 15px; font-size: 12px"></p>
     </div>
+    <script src="nexus-api.js"></script>
     <script>
       async function login() {
         const managerId = document.getElementById("mId").value.trim().toUpperCase();
         const res = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: managerId }),
+          body: JSON.stringify({
+            id: managerId,
+            password: document.getElementById("mPass").value,
+          }),
         });
         if (res.status === 503) {
           // ADR-003: Firestore did not answer in time
@@ -62,7 +72,7 @@
           window.location.href = "index.html";
         } else {
           document.getElementById("err").innerText =
-            "ACCESS DENIED: ID NOT RECOGNIZED";
+            "ACCESS DENIED: WRONG ID OR PASSWORD";
         }
       }
     </script>

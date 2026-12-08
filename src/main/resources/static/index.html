@@ -13,6 +13,12 @@
       <div class="warehouse-info">
         <span>ACTIVE MANAGER</span>
         <p id="manager-display">Verifying...</p>
+        <button
+          onclick="nexusLogout()"
+          style="margin-top: 6px; padding: 4px 12px; font-size: 11px; background: transparent; color: var(--accent-teal); border: 1px solid var(--accent-teal); border-radius: 4px; cursor: pointer"
+        >
+          Logout
+        </button>
       </div>
 
       <nav>
@@ -343,6 +349,7 @@
       </div>
     </div>
 
+    <script src="nexus-api.js"></script>
     <script>
       function resetPricingResult() {
         document.getElementById("final-price").innerText = "$0.00";
@@ -414,12 +421,10 @@
 
         if (pageId === "pricing") {
           loadPricingProducts();
-          document.getElementById("manager-display").innerText =
-            "Ahmed Alyasergy (Pricing Manager)";
-        } else {
-          document.getElementById("manager-display").innerText =
-            "Nour Maatouk (Cairo)";
         }
+        // ADR-004: always show the manager of THIS browser's session
+        // (this used to be hard-coded to "Ahmed Alyasergy" / "Nour Maatouk").
+        showActiveManager();
       }
 
       function renderInventoryTable(data) {
@@ -464,8 +469,7 @@
 
         renderInventoryTable(data);
 
-        document.getElementById("manager-display").innerText =
-          boss.name + " (" + boss.section + ")";
+        showActiveManager();
 
         configureRestockAccess();
         refreshSidebarTracks();
@@ -652,6 +656,14 @@
         }
       }
 
+      function showActiveManager() {
+        const boss = window.currentManager;
+        if (boss) {
+          document.getElementById("manager-display").innerText =
+            boss.name + " (" + boss.section + ")";
+        }
+      }
+
       function getActiveBranch() {
         const manager = window.currentManager || {};
         const section = (manager.section || "").trim();
@@ -689,6 +701,11 @@
         if (res.status === 503) {
           // ADR-003: database unreachable, stock NOT changed; do not send the request again
           alert("Database unreachable, stock not changed. Please try again.");
+          return false;
+        }
+        if (res.status === 403) {
+          // ADR-004: the server refused (wrong role or another branch); do not send it again
+          alert("Not allowed: you can only request restock for your own branch.");
           return false;
         }
 

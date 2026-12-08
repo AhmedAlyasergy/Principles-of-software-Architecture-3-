@@ -17,3 +17,5 @@ hs_err_pid*
 replay_pid*
 # Runtime output written by RestockSystem
 restock_requests_audit.csv
+# Runtime output written by SecurityAuditLog
+security_audit.csv

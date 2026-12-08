@@ -26,7 +26,9 @@ public class DatabaseSeeder {
             String line;
             while ((line = br.readLine()) != null) {
                 String[] data = line.split(",");
-                Manager manager = new Manager(data[0], data[1], data[2]);
+                // 4th column: BCrypt password hash (ADR-004)
+                String passwordHash = data.length > 3 ? data[3].trim() : null;
+                Manager manager = new Manager(data[0], data[1], data[2], passwordHash);
                 gateway.call("seed managers " + manager.getId(), db -> db.collection("managers").document(manager.getId()).set(manager));
                 System.out.println("Cloud Sync SUCCESS: Manager " + manager.getId());
             }

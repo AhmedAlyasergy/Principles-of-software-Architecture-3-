@@ -29,8 +29,14 @@ import com.nexus.services.FirebaseService;
  * Business-rule errors (IllegalArgumentException / IllegalStateException, e.g. "stock cannot be
  * negative") are not retried; they are passed straight to the caller.
  *
+ * Stock transactions are different (measured in Milestone 3): a transaction needs about three
+ * round trips (begin, read, commit), so it did not fit in 1 s and both attempts timed out.
+ * Transactions therefore get ONE attempt with a {@code transactionTimeoutMs} budget (default 2.5 s),
+ * still inside the 3 s limit. Firestore itself already retries transaction conflicts, and retrying a
+ * commit that may have gone through could apply it twice.
+ *
  * Settings can be tuned without code changes (for the load test):
- *   FIRESTORE_TIMEOUT_MS, FIRESTORE_RETRY_DELAY_MS
+ *   FIRESTORE_TIMEOUT_MS, FIRESTORE_RETRY_DELAY_MS, FIRESTORE_TX_TIMEOUT_MS
  */
 public class FirestoreGateway {
 
@@ -39,18 +45,26 @@ public class FirestoreGateway {
     public static final long DEFAULT_TIMEOUT_MS = 1000;
     public static final long DEFAULT_RETRY_DELAY_MS = 500;
     public static final int MAX_ATTEMPTS = 2;
+    public static final long DEFAULT_TRANSACTION_TIMEOUT_MS = 2500;
 
     private static volatile FirestoreGateway instance;
 
     private final Supplier<Firestore> dbSource;
     private final long timeoutMs;
     private final long retryDelayMs;
+    private final long transactionTimeoutMs;
 
     /** Used by tests: pass a fake database source and short or real timings. */
     public FirestoreGateway(Supplier<Firestore> dbSource, long timeoutMs, long retryDelayMs) {
+        this(dbSource, timeoutMs, retryDelayMs, DEFAULT_TRANSACTION_TIMEOUT_MS);
+    }
+
+    public FirestoreGateway(Supplier<Firestore> dbSource, long timeoutMs, long retryDelayMs,
+                            long transactionTimeoutMs) {
         this.dbSource = dbSource;
         this.timeoutMs = timeoutMs;
         this.retryDelayMs = retryDelayMs;
+        this.transactionTimeoutMs = transactionTimeoutMs;
     }
 
     public static FirestoreGateway getInstance() {
@@ -60,7 +74,8 @@ public class FirestoreGateway {
                     instance = new FirestoreGateway(
                             FirestoreGateway::realDatabase,
                             readSetting("FIRESTORE_TIMEOUT_MS", DEFAULT_TIMEOUT_MS),
-                            readSetting("FIRESTORE_RETRY_DELAY_MS", DEFAULT_RETRY_DELAY_MS));
+                            readSetting("FIRESTORE_RETRY_DELAY_MS", DEFAULT_RETRY_DELAY_MS),
+                            readSetting("FIRESTORE_TX_TIMEOUT_MS", DEFAULT_TRANSACTION_TIMEOUT_MS));
                 }
             }
         }
@@ -75,6 +90,10 @@ public class FirestoreGateway {
         return retryDelayMs;
     }
 
+    public long getTransactionTimeoutMs() {
+        return transactionTimeoutMs;
+    }
+
     /**
      * Runs one Firestore request with timeout + one retry.
      *
@@ -82,15 +101,28 @@ public class FirestoreGateway {
      * @param request   builds the request from the database, e.g. {@code db -> db.collection("x").get()}
      */
     public <T> T call(String operation, Function<Firestore, ApiFuture<T>> request) {
+        return execute(operation, request, timeoutMs, MAX_ATTEMPTS);
+    }
+
+    /**
+     * Runs a Firestore transaction: ONE attempt, waiting at most {@code transactionTimeoutMs}.
+     * Same error handling as {@link #call}.
+     */
+    public <T> T callTransaction(String operation, Function<Firestore, ApiFuture<T>> request) {
+        return execute(operation, request, transactionTimeoutMs, 1);
+    }
+
+    private <T> T execute(String operation, Function<Firestore, ApiFuture<T>> request,
+                          long waitMs, int maxAttempts) {
         long start = System.nanoTime();
         Throwable lastError = null;
 
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             ApiFuture<T> future = null;
             try {
                 Firestore db = dbSource.get();
                 future = request.apply(db);
-                T result = future.get(timeoutMs, TimeUnit.MILLISECONDS);
+                T result = future.get(waitMs, TimeUnit.MILLISECONDS);
                 if (attempt > 1) {
                     LOGGER.info(() -> "Firestore '" + operation + "' succeeded on retry after "
                             + elapsedMs(start) + " ms");
@@ -102,8 +134,8 @@ public class FirestoreGateway {
                 cancelQuietly(future);
                 lastError = e;
                 final int n = attempt;
-                LOGGER.warning(() -> "Firestore '" + operation + "' attempt " + n + "/" + MAX_ATTEMPTS
-                        + ": no answer within " + timeoutMs + " ms");
+                LOGGER.warning(() -> "Firestore '" + operation + "' attempt " + n + "/" + maxAttempts
+                        + ": no answer within " + waitMs + " ms");
             } catch (ExecutionException e) {
                 Throwable cause = e.getCause() == null ? e : e.getCause();
                 if (isBusinessRuleError(cause)) {
@@ -111,7 +143,7 @@ public class FirestoreGateway {
                 }
                 lastError = cause;
                 final int n = attempt;
-                LOGGER.warning(() -> "Firestore '" + operation + "' attempt " + n + "/" + MAX_ATTEMPTS
+                LOGGER.warning(() -> "Firestore '" + operation + "' attempt " + n + "/" + maxAttempts
                         + " failed: " + cause);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -123,11 +155,11 @@ public class FirestoreGateway {
                 }
                 lastError = e;
                 final int n = attempt;
-                LOGGER.warning(() -> "Firestore '" + operation + "' attempt " + n + "/" + MAX_ATTEMPTS
+                LOGGER.warning(() -> "Firestore '" + operation + "' attempt " + n + "/" + maxAttempts
                         + " failed: " + e);
             }
 
-            if (attempt < MAX_ATTEMPTS) {
+            if (attempt < maxAttempts) {
                 sleep(retryDelayMs);
             }
         }
@@ -147,7 +179,7 @@ public class FirestoreGateway {
      * @throws IllegalStateException    if the new quantity would be negative (nothing is saved)
      */
     public int updateQuantityInTransaction(String productId, IntUnaryOperator newQuantity) {
-        return call("update stock " + productId, db -> db.runTransaction(tx -> {
+        return callTransaction("update stock " + productId, db -> db.runTransaction(tx -> {
             DocumentReference ref = db.collection("inventory").document(productId);
             DocumentSnapshot snapshot = tx.get(ref).get();
             if (!snapshot.exists()) {

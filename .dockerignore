@@ -10,3 +10,4 @@ data/
 *.log
 restock_requests_audit.csv
 docs/
+security_audit.csv
