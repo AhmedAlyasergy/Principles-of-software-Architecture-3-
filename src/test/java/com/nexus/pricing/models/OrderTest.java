@@ -91,18 +91,16 @@ class OrderTest {
     }
 
     /**
-     * KNOWN ISSUE (found by this test): a subscription order gets 5% off twice,
-     * once in Order.calculateTotal() for type SUBSCRIPTION and once in SubscriptionPricing.
-     * Expected business rule: 100 -5% = 95, + tax = 108.30.
-     * Current result:         100 -5% -5% = 90.25, + tax = 102.885.
-     * This test records the current behaviour. When the bug is fixed, change it to 108.3.
+     * Regression test: a subscription order used to get 5% off twice
+     * (once in Order.calculateTotal() and once in SubscriptionPricing) = 102.885.
+     * Fixed so only the strategy applies it: 100 -5% = 95, + 14% tax = 108.30.
      */
     @Test
-    @DisplayName("Subscription order: current total applies 5% twice (known issue)")
-    void subscriptionOrder_currentlyAppliesFivePercentTwice() {
+    @DisplayName("Subscription order: 5% off applied once, + tax = 108.30")
+    void subscriptionOrder_discountAppliedOnce() {
         Order o = order(OrderType.SUBSCRIPTION, 1);
         o.setPricingStrategy(new SubscriptionPricing());
-        assertEquals(102.885, o.calculateTotal(), DELTA);
+        assertEquals(108.3, o.calculateTotal(), DELTA);
     }
 
     @Test

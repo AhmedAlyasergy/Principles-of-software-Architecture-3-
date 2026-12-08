@@ -87,9 +87,9 @@ public class Order {
             if (totalQuantity >= 10) {
                 base *= (1 - 0.10); // 10% discount
             }
-        } else if (type == OrderType.SUBSCRIPTION) {
-            base *= (1 - 0.05); // 5% discount
         }
+        // Subscription 5% discount is applied only by SubscriptionPricing (strategy),
+        // not here as well; applying it in both places gave 5% off twice.
         // Then apply pricing strategy
         double discountedPrice;
         if (pricingStrategy != null) {
