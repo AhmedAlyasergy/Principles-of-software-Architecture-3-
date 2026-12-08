@@ -28,6 +28,8 @@ pom.xml              Maven build (Spring Boot 3.1.5, Java 17)
 Dockerfile           container image (build + run stages)
 docker-compose.yml   single-command start: docker compose up --build
 run.sh / run.cmd     local start without Docker
+test.sh / test.cmd   run all tests in a Maven container
+src/test/java/...    unit + integration tests
 src/main/java/com/nexus/...
 src/main/resources/  CSV seed data + static web UI
 docs/components/     one page per component
@@ -47,6 +49,7 @@ docker compose up --build
 
 Then open http://localhost:8080/login.html
 
+- Port 8080 already used (e.g. by Jenkins)? Pick a free port, e.g. `set NEXUS_PORT=8085` (Windows cmd) or `export NEXUS_PORT=8085` (macOS), before `docker compose up`, then open http://localhost:8085/login.html
 - Stop: `Ctrl+C`, then `docker compose down`
 - View the restock audit log: `docker compose exec nexus-api cat restock_requests_audit.csv`
 
@@ -69,6 +72,27 @@ Login uses the manager ID only (no password). On startup the app seeds managers,
 | `M01` | Nour Maatouk | Cairo |
 | `M02` | Dania Elbakri | Alexandria |
 | `M03` | Ahmed Atef | Giza |
+
+## Automated tests
+
+Tests need no Firebase key and no network access to Firestore.
+
+| Test class | Type | What it checks |
+|---|---|---|
+| `PricingStrategyTest` | Unit | Strategy pattern: Normal, VIP (-15%), Black Friday (-20%), Subscription (-5%), Bulk |
+| `PriceDecoratorTest` | Unit | Decorator pattern: gift wrap (+50), insurance (+100), stacking |
+| `GlobalConfigManagerTest` | Unit | Singleton: one instance (also under 20 threads), 14% tax |
+| `OrderTest` | Unit | Order totals per type + tax, status rules (NEW -> CHECKED_OUT / CANCELLED) |
+| `OrderControllerTest` | Unit | Factory picks the strategy, Command cancels, active orders vs history |
+| `OrderApiIntegrationTest` | Integration | REST API with JSON: create -> checkout / cancel, 404 error responses |
+
+Run them:
+
+- With Docker (no Java/Maven needed): `test.cmd` (Windows) or `./test.sh` (macOS/Linux)
+- With local Maven: `mvn test`
+- In VS Code: open the Testing panel and click Run All
+
+Results are in `target/surefire-reports`.
 
 ## Team
 
