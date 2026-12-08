@@ -6,10 +6,10 @@
 Owns stock levels per branch, low-stock alerts, and the restock workflow (branch request → M00 approval → supplier contact). It also provides the platform the other modules build on: the Spring Boot entry point, Firestore access, login/session, and the shared domain models (Product, Manager, Supplier).
 
 ## Patterns
-Singleton (FirebaseService, SessionManager), Observer (InventoryManager → StockObserver / EmailAlertSystem / WarehouseLogger; ManagerSubject → ManagerObserver / GlobalManagerM00)
+Singleton (FirebaseService, FirestoreGateway), Observer (InventoryManager → StockObserver / EmailAlertSystem / WarehouseLogger; ManagerSubject → ManagerObserver / GlobalManagerM00)
 
 ## External data / systems
-Firestore (through FirebaseService), the local CSV restock audit log (written by RestockSystem)
+Firestore (through FirestoreGateway), the local CSV restock audit log (written by RestockSystem)
 
 ## Depends on
 None. Every other module depends on this one.
@@ -22,7 +22,7 @@ None. Every other module depends on this one.
 - `src/main/java/com/nexus/services/AuthController.java`
 - `src/main/java/com/nexus/services/DatabaseSeeder.java`
 - `src/main/java/com/nexus/services/EmailAlertSystem.java`
-- `src/main/java/com/nexus/services/FirebaseService.java`
+- `src/main/java/com/nexus/persistence/FirebaseService.java`
 - `src/main/java/com/nexus/services/GlobalManagerM00.java`
 - `src/main/java/com/nexus/services/InventoryController.java`
 - `src/main/java/com/nexus/services/InventoryManager.java`
@@ -31,7 +31,7 @@ None. Every other module depends on this one.
 - `src/main/java/com/nexus/services/ManagerSubject.java`
 - `src/main/java/com/nexus/services/NotificationController.java`
 - `src/main/java/com/nexus/services/RestockSystem.java`
-- `src/main/java/com/nexus/services/SessionManager.java`
+- `src/main/java/com/nexus/security/CurrentUser.java` (replaces the removed SessionManager, ADR-004)
 - `src/main/java/com/nexus/services/StockObserver.java`
 - `src/main/java/com/nexus/services/Warehouse.java`
 - `src/main/java/com/nexus/services/WarehouseLogger.java`

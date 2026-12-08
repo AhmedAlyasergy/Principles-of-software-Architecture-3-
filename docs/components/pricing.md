@@ -9,10 +9,10 @@ Works out the final price of a product or order. It applies a pricing strategy (
 Strategy (pricing/strategies), Decorator (pricing/decorators), Singleton (GlobalConfigManager)
 
 ## External data / systems
-Firestore product data (via services.FirebaseService)
+Firestore product data (via persistence.FirestoreGateway (+ persistence.FirebaseService))
 
 ## Depends on
-Core platform (models.Product, services.FirebaseService); Order Management (pricing.models.Order)
+Core platform (models.Product, persistence.FirestoreGateway (+ persistence.FirebaseService)); Order Management (pricing.models.Order)
 
 ## Files in this component
 - `src/main/java/com/nexus/pricing/controller/PricingController.java`

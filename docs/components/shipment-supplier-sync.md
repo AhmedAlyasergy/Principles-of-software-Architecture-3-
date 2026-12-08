@@ -9,10 +9,10 @@ Lists delivery methods, dispatches shipments (domestic or international), and sy
 Abstract Factory (shipping/factory), Bridge (shipping/bridge: product × delivery method), Adapter (shipping/adapter: legacy supplier system)
 
 ## External data / systems
-Firestore (via services.FirebaseService), Legacy Supplier System (stubbed, through SupplierShippingAdapter)
+Firestore (via persistence.FirestoreGateway (+ persistence.FirebaseService)), Legacy Supplier System (stubbed, through SupplierShippingAdapter)
 
 ## Depends on
-Core platform (models.Supplier, models.Manager, services.FirebaseService, services.SessionManager)
+Core platform (models.Supplier, models.Manager, persistence.FirestoreGateway (+ persistence.FirebaseService), security.CurrentUser)
 
 ## Files in this component
 - `src/main/java/com/nexus/services/SupplierController.java`

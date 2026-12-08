@@ -1,4 +1,4 @@
-package com.nexus.services;
+package com.nexus.persistence;
 
 import java.io.FileInputStream;
 import java.io.IOException;

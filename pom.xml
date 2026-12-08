@@ -44,6 +44,13 @@
       <artifactId>spring-security-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- Architecture conformance tests (M3): layer and dependency rules checked on every build -->
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit-junit5</artifactId>
+      <version>1.2.1</version>
+      <scope>test</scope>
+    </dependency>
     <!-- Testing: JUnit 5, MockMvc, Hamcrest, JsonPath (test scope only, not in the app jar) -->
     <dependency>
       <groupId>org.springframework.boot</groupId>

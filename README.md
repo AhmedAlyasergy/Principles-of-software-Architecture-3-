@@ -10,16 +10,45 @@ The architecture is a layered style with closed layers (Presentation → Busines
 
 | Component (C4 L3) | Owner | Java packages / files | UI | REST base path |
 |---|---|---|---|---|
-| Core platform (entry point, Firebase access, auth & session, domain models) | Nour Maatouk | `com.nexus.MainApp`, `com.nexus.models`, `services.FirebaseService`, `services.DatabaseSeeder`, `services.AuthController`, `services.SessionManager` | `login.html`, `index.html`, `style.css` | `/api/auth` |
+| Core platform (entry point, domain models, seeding, login) | Nour Maatouk | `com.nexus.MainApp`, `com.nexus.models`, `services.DatabaseSeeder`, `services.AuthController` | `login.html`, `index.html`, `style.css`, `nexus-api.js` | `/api/auth` |
 | Inventory & Restock | Nour Maatouk | `services.Inventory*`, `Warehouse*`, `StockObserver`, `EmailAlertSystem`, `Manager{Subject,Observer}`, `GlobalManagerM00`, `RestockSystem`, `NotificationController` | `index.html` | `/api/inventory`, `/api/notifications`, `/api/request-restock`, `/api/contact-supplier` |
 | Pricing & Promotions | Ahmed Alyasergy | `pricing.controller.PricingController`, `pricing.manager.PricingManager`, `pricing.strategies`, `pricing.decorators`, `pricing.singleton` | `pricing.html` | `/api/pricing` |
-| Order Management | Reem Hussien | `pricing.controller.OrderManagementController`, `pricing.manager.{OrderController, OrderFactory, CancelOrderCommand}`, `pricing.models`, `orders` (legacy) | `order.html`, `checkout.html` | `/api/orders` |
+| Order Management | Reem Hussien | `pricing.controller.OrderManagementController`, `pricing.manager.{OrderController, OrderFactory, CancelOrderCommand}`, `pricing.models`, `orders` (legacy, unused) | `order.html`, `checkout.html` | `/api/orders` |
 | Shipment & Supplier Sync | Jana Samir | `com.nexus.shipping` (adapter, bridge, factory), `services.SupplierController` | — | `/api/shipping`, `/api/suppliers` |
+| Security (ADR-004, added in M3) | Team | `com.nexus.security` (`SecurityConfig`, `FirestoreUserDetailsService`, `NexusUser`, `CurrentUser`, `SecurityAuditLog`) | `nexus-api.js` | all `/api/**` |
+| Persistence (ADR-003, added in M3) | Team | `com.nexus.persistence` (`FirestoreGateway`, `FirebaseService`, `DataStoreUnavailableException`) | — | — |
+| API error handling (ADR-003/005) | Team | `com.nexus.web.ApiErrorHandler` | — | all `/api/**` |
 
 Each module's own document is in `docs/components/`.
 
+### Layers (ADR-001) → code
+
+| Layer | Code |
+|---|---|
+| Presentation (View) | `src/main/resources/static/*.html`, `style.css`, `nexus-api.js` |
+| Presentation (Controller) | every `@RestController` class, `com.nexus.web` |
+| Business | non-controller classes in `com.nexus.services`; `pricing.{manager,strategies,decorators,singleton}`; `shipping.{adapter,bridge,factory}`; `com.nexus.security` |
+| Persistence | `com.nexus.persistence` (the only code that talks to Firestore) |
+| Domain models | `com.nexus.models`, `pricing.models` |
+| Database (external) | Firebase Cloud Firestore |
+
+### Preventing architecture erosion
+
+`src/test/java/com/nexus/architecture/ArchitectureRulesTest.java` (ArchUnit) checks these rules on every `mvn test` / `test.cmd`; a violation fails the build:
+
+| Rule | From |
+|---|---|
+| Persistence does not depend on controllers, web, security or business packages | ADR-001 |
+| No class calls a controller (controllers are the top layer) | ADR-001 |
+| Domain models and pricing patterns use no Spring, Firebase or persistence code | ADR-001 |
+| No dependency cycles between the top-level packages | ADR-001 |
+| Only `com.nexus.persistence` reaches Firebase / `FirebaseService` | ADR-003 |
+| Only `com.nexus.persistence` waits on a Firestore future (so every call has the timeout) | ADR-003 |
+| The logged-in user is read only in `com.nexus.security` (and `AuthController` for login) | ADR-004 |
+| Nothing depends on the unused legacy `com.nexus.orders` package | Technical debt |
+
 ### Design patterns in the code
-Singleton (`GlobalConfigManager`, `SessionManager`, `FirebaseService`) · Observer (stock alerts, restock notifications) · Strategy (pricing) · Decorator (gift wrap, insurance) · Factory / Abstract Factory (orders, shipping) · Command (order cancel) · Adapter (legacy supplier) · Bridge (product × delivery method).
+Singleton (`GlobalConfigManager`, `FirebaseService`, `FirestoreGateway`) · Observer (stock alerts, restock notifications) · Strategy (pricing) · Decorator (gift wrap, insurance) · Factory / Abstract Factory (orders, shipping) · Command (order cancel) · Adapter (legacy supplier) · Bridge (product × delivery method). The old global `SessionManager` singleton was removed in M3 (ADR-004).
 
 ## Repository structure
 
@@ -29,10 +58,12 @@ Dockerfile           container image (build + run stages)
 docker-compose.yml   single-command start: docker compose up --build
 run.sh / run.cmd     local start without Docker
 test.sh / test.cmd   run all tests in a Maven container
-src/test/java/...    unit + integration tests
+src/test/java/...    unit, integration and architecture (ArchUnit) tests
 src/main/java/com/nexus/...
 src/main/resources/  CSV seed data + static web UI
 docs/components/     one page per component
+docs/adr/            architecture decision records added in Milestone 3
+docs/*.postman_collection.json   security demo (Postman / Apidog)
 ```
 
 ## Setup and run
@@ -129,6 +160,8 @@ Tests need no Firebase key and no network access to Firestore.
 | `ApiErrorHandlerTest` | Unit (web) | A database outage is answered as HTTP 503 `DATA_STORE_UNAVAILABLE` |
 | `SecurityIntegrationTest` | Integration (security) | ADR-004: 401 without login, password check, two independent sessions, logout, M00-only and own-branch rules (403), CSRF, audit, 503 on DB outage during login |
 | `NexusUserTest` | Unit | Roles and the own-branch rule |
+| `SecurityCsrfCookieTest` | Integration (security) | CSRF token is issued as the XSRF-TOKEN cookie |
+| `ArchitectureRulesTest` | Architecture (ArchUnit) | 8 dependency rules from ADR-001/003/004 (see above) |
 
 Run them:
 

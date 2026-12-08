@@ -13,7 +13,6 @@ import com.google.api.core.ApiFuture;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
-import com.nexus.services.FirebaseService;
 
 /**
  * Persistence layer: the single entry point for Firestore calls (ADR-003, Tactic 1).

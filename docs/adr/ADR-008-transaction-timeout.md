@@ -1,0 +1,12 @@
+# ADR-008: Separate timeout policy for Firestore transactions (amends ADR-003)
+
+| Field | Content |
+|---|---|
+| **ADR number & title** | ADR-008 – Separate timeout policy for Firestore transactions |
+| **Status** | Accepted, Implemented (8 Dec 2026). Amends ADR-003. |
+| **Date & deciders** | 8 December 2026 – Nour Maatouk (ADR-003 owner) and Ahmed Alyasergy, with Reem Hussien and Jana Samir |
+| **Context** | ADR-003 decided: wait at most 1 s, wait 0.5 s, retry once, then answer HTTP 503 – and warned "if the 1 s limit is too short, normal slow answers could be treated as failures, so we must check it in Milestone 3". In the M3 security test run, the allowed restock request failed: the server log showed `Firestore 'update stock D014' attempt 1/2: no answer within 1000 ms`, then attempt 2/2 the same, then `DATA_STORE_UNAVAILABLE after 2515 ms`. A stock change is a Firestore **transaction** (begin, read, commit ≈ 3 round trips), which does not fit in 1 s. Normal reads did fit (a cold first read needed the retry and succeeded after 1,762 ms). |
+| **Alternatives considered** | **1 – Raise the 1 s limit for every call.** Pros: simple. Cons: a dead database would be noticed later; with a retry, 2 × 1.5 s + 0.5 s = 3.5 s breaks the 3 s scenario. **2 – Keep 1 s + retry for transactions.** Pros: no change. Cons: every restock fails (measured). **3 – Transactions get ONE attempt with their own longer limit; reads/writes keep 1 s + retry.** Pros: restocks work; worst case still under 3 s; no risk of sending a commit twice. Cons: a transaction is not retried by our gateway (Firestore still retries conflicts internally). |
+| **Decision** | Option 3. `FirestoreGateway.callTransaction`: one attempt, limit `FIRESTORE_TX_TIMEOUT_MS` (default 2,500 ms). `FirestoreGateway.call` (reads/writes) is unchanged: 1 s, 0.5 s pause, one retry. All limits are environment variables. |
+| **Rationale** | Keeps the Availability response measure (problem noticed within 3 s) while letting normal stock updates succeed; avoids double commits. |
+| **Consequences** | **Positive:** after the change the full security test run passed 28/28, the restock returned 200; fault test unchanged (Wi-Fi off → 503 after 2,502 ms). **Negative:** two timeout values to maintain; a transaction that needs > 2.5 s is reported as unavailable; limits should be re-checked if the server moves farther from the Firestore region. |
